@@ -70,3 +70,77 @@ def test_cli_list_empty_database(
 ) -> None:
     run_cli(monkeypatch, "--db", str(tmp_path / "empty.db"), "list")
     assert capsys.readouterr().out.strip() == "No inspections found."
+
+
+
+def test_cli_cancel_inspection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_args = ("--db", str(tmp_path / "cancel.db"))
+    run_cli(
+        monkeypatch,
+        *db_args,
+        "create",
+        "--title",
+        "Cancellation test",
+        "--organization",
+        "Example organization",
+        "--scope",
+        "Test workstation",
+    )
+    inspection_id = json.loads(capsys.readouterr().out)["id"]
+
+    run_cli(monkeypatch, *db_args, "cancel", inspection_id)
+    cancelled = json.loads(capsys.readouterr().out)
+    assert cancelled["status"] == "cancelled"
+
+
+def test_cli_json_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_args = ("--db", str(tmp_path / "json.db"))
+    report = tmp_path / "nested" / "report.json"
+    run_cli(
+        monkeypatch,
+        *db_args,
+        "create",
+        "--title",
+        "JSON report test",
+        "--organization",
+        "Example organization",
+        "--scope",
+        "Test workstation",
+    )
+    inspection_id = json.loads(capsys.readouterr().out)["id"]
+
+    run_cli(
+        monkeypatch,
+        *db_args,
+        "report",
+        inspection_id,
+        "--format",
+        "json",
+        "--output",
+        str(report),
+    )
+    assert report.exists()
+    exported = json.loads(report.read_text(encoding="utf-8"))
+    assert exported["inspection"]["title"] == "JSON report test"
+
+
+def test_cli_start_unknown_inspection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(KeyError, match="Inspection not found"):
+        run_cli(
+            monkeypatch,
+            "--db",
+            str(tmp_path / "missing.db"),
+            "start",
+            "missing-id",
+        )
